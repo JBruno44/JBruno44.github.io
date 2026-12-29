@@ -5,13 +5,30 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let paused = false;
 const still = () => paused || reduced.matches;
 
+// Phones and tablets: the opening scrolls away like a normal page (see style.css), and the
+// scenes hold still while the page is moving, so scrolling never waits for drawing.
+const light = matchMedia('(max-width: 900px), (pointer: coarse)');
+let moving = false, settled = 0;
+const hold = () => {
+  if (!light.matches) return;
+  moving = true;
+  clearTimeout(settled);
+  settled = setTimeout(() => { moving = false; document.dispatchEvent(new Event('motionchange')); }, 160);
+};
+for (const type of ['touchstart', 'touchmove', 'scroll']) addEventListener(type, hold, { passive: true });
+
 // Runs draw(seconds) every frame while the canvas is on screen. When motion is
 // paused or reduced, it draws one settled frame, and again whenever something changes.
 function animate(canvas, draw) {
-  let visible = false, frame = 0, last = 0, clock = 0;
+  let visible = false, frame = 0, last = 0, clock = 0, started = false;
   const tick = now => {
     frame = 0;
     if (!visible) return;
+    if (light.matches && started) {
+      if (moving) { last = 0; return; }
+      if (last && now - last < 30 && !still()) { frame = requestAnimationFrame(tick); return; } // about 30 a second
+    }
+    started = true;
     clock += last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     draw(clock);
@@ -22,7 +39,7 @@ function animate(canvas, draw) {
   new ResizeObserver(wake).observe(canvas);
   reduced.addEventListener('change', wake);
   document.addEventListener('motionchange', wake);
-  addEventListener('scroll', () => { if (still()) wake(); }, { passive: true });
+  addEventListener('scroll', () => { if (still() && !light.matches) wake(); }, { passive: true });
 }
 
 // Matches the canvas to its size on the page and returns that size.
@@ -115,14 +132,14 @@ function fit(canvas, ctx, maxRatio = 2) {
 
   animate(canvas, time => {
     // Slow device: lower the drawing resolution once instead of dropping frames.
-    if (time - lastTime > 0.03 && time > 0.5) slow++; else slow = Math.max(0, slow - 0.5);
+    if (time - lastTime > (light.matches ? 0.045 : 0.03) && time > 0.5) slow++; else slow = Math.max(0, slow - 0.5);
     if (slow > 12) { sharpness = 1; slow = 0; }
     lastTime = time;
 
     const [W, H] = fit(canvas, g, sharpness);
     const narrow = W <= 900 && W < H * 1.1;
     const quiet = still();
-    const scroll = Math.max(0, Math.min(1, scrollY / Math.max(1, stage.offsetHeight - innerHeight)));
+    const scroll = light.matches ? 0 : Math.max(0, Math.min(1, scrollY / Math.max(1, stage.offsetHeight - innerHeight)));
     const settle = quiet ? 1 : Math.min(1, time / 1.9);
     const eased = 1 - (1 - settle) ** 4;
 
@@ -311,10 +328,13 @@ if (!reduced.matches) {
 {
   const links = [...document.querySelectorAll('.toc a, .bar a')];
   const targets = [...new Set(links.map(a => a.hash))].map(hash => document.querySelector(hash));
+  let current;
   const mark = () => {
     let now = targets[0];
     for (const t of targets) if (t.getBoundingClientRect().top < innerHeight * 0.45) now = t;
     if (scrollY + innerHeight > document.documentElement.scrollHeight - 4) now = targets[targets.length - 1];
+    if (now === current) return;
+    current = now;
     for (const a of links) a.hash === '#' + now.id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current');
   };
   addEventListener('scroll', mark, { passive: true });

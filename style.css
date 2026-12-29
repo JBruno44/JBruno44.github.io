@@ -140,5 +140,10 @@ footer small { display: block; margin-top: 90px; font-size: 15px; color: var(--q
 @media (max-width: 370px) { .nav { gap: 11px; font-size: 14.5px; } .nav .name { font-size: 17px; white-space: nowrap; } h1 { font-size: 40px; } }
 @media (max-height: 640px) and (min-width: 901px) { .side { position: static; } }
 @media (max-height: 640px) { .hero { bottom: 24px; } .hero p { margin: 12px 0 18px; } }
+/* Touch screens: the opening is one plain screen, with no pinned dive (script.js uses the same test) */
+@media (max-width: 900px), (pointer: coarse) {
+  .stage { height: auto; min-height: 0; }
+  .pin { position: relative; min-height: 440px; }
+}
 /* A phone held sideways */
 @media (max-height: 480px) { .pin, .stage { min-height: 300px; } h1 { font-size: 38px; } .hero p { max-width: none; } }
